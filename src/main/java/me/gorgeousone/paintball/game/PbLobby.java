@@ -136,10 +136,9 @@ public class PbLobby {
 	public void joinPlayer(Player player) {
 		UUID playerId = player.getUniqueId();
 
-		if (game.hasPlayer(playerId)) {
+		if (lobbyHandler.getLobby(playerId) != null) {
 			throw new IllegalArgumentException(Message.LOBBY_ALREADY_JOINED.format(name));
 		}
-		//TODO join as spectator?
 		if (game.isRunning()) {
 			throw new IllegalStateException(Message.LOBBY_RUNNING.format());
 		}
@@ -147,20 +146,17 @@ public class PbLobby {
 			throw new IllegalStateException(Message.LOBBY_FULL.format(name));
 		}
 		GameMode previousGameMode = player.getGameMode();
+		Location exitLocation = getExitSpawn();
+
+		// First, we save the inventory synchronously, and only then do we perform the teleportation.
+		ItemUtil.saveInventory(player, previousGameMode, exitLocation, plugin);
 		LocationUtil.tpMarked(player, joinSpawn);
+
 		if (ConfigSettings.LOBBY_GAMEMODE != null) {
 			player.setGameMode(ConfigSettings.LOBBY_GAMEMODE);
 		}
 		Message.LOBBY_YOU_JOIN.send(player, name);
-
-		//first teleport, then replace inventory, in case inventories are saved before world changes
-		new BukkitRunnable() {
-			@Override
-			public void run() {
-				ItemUtil.saveInventory(player, previousGameMode, getExitSpawn(), plugin);
-				equipment.equip(player);
-			}
-		}.runTaskLater(plugin, 2);
+		equipment.equip(player);
 
 		board.addPlayer(player);
 		game.joinPlayer(playerId);

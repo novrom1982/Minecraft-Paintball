@@ -96,11 +96,10 @@ public class PlayerListener implements Listener {
 			event.setAmount(0);
 		}
 	}
-	
+
 	@EventHandler
 	public void onPlayerJoin(PlayerJoinEvent event) {
-		//TODO check if file searching is expensive
-		ItemUtil.loadPlayerBackup(event.getPlayer(), plugin, true, false);
+		ItemUtil.loadPlayerBackup(event.getPlayer(), plugin, true, true);
 	}
 	
 	@EventHandler

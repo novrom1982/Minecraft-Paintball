@@ -58,6 +58,12 @@ public abstract class ItemUtil {
 	}
 
 	public static void saveInventory(Player player, GameMode previousGameMode, Location spawn, JavaPlugin plugin) {
+		File existingBackup = ConfigUtil.matchFirstFile(player.getUniqueId().toString(), BACKUPS_FOLDER, plugin);
+		if (existingBackup != null && existingBackup.exists()) {
+			plugin.getLogger().warning("Backup already exists for " + player.getName() + ", skipping overwrite to prevent item loss.");
+			return;
+		}
+
 		YamlConfiguration backup = new YamlConfiguration();
 		backup.set("gamemode", (previousGameMode != null ? previousGameMode : player.getGameMode()).name());
 		backup.set("max-health", getPlayerBaseHealth(player));
@@ -77,7 +83,7 @@ public abstract class ItemUtil {
 				itemSection.set("" + i, contents[i]);
 			}
 		}
-		String backupPath = BACKUPS_FOLDER + player.getName() + player.getUniqueId();
+		String backupPath = BACKUPS_FOLDER + player.getName() + "_" + player.getUniqueId();
 		ConfigUtil.saveConfig(backup, backupPath, plugin);
 		inv.clear();
 		setPlayerMaxHealth(player, 2 * ConfigSettings.PLAYER_HEALTH_POINTS);
@@ -87,7 +93,6 @@ public abstract class ItemUtil {
 		player.setExp(0);
 	}
 
-
 	/**
 	 * Loads backup file with player state before joining game.
 	 * Resets players items / gamemode / health / exp /hunger and tps them to lobby exit.
@@ -96,7 +101,7 @@ public abstract class ItemUtil {
 	public static boolean loadPlayerBackup(Player player, JavaPlugin plugin, boolean doTeleport, boolean isImmediate) {
 		File backupFile = ConfigUtil.matchFirstFile(player.getUniqueId().toString(), BACKUPS_FOLDER, plugin);
 
-		if (backupFile == null) {
+		if (backupFile == null || !backupFile.exists()) {
 			return false;
 		}
 		YamlConfiguration backup = YamlConfiguration.loadConfiguration(backupFile);
@@ -124,33 +129,40 @@ public abstract class ItemUtil {
 		if (doTeleport) {
 			Location spawn = (Location) backup.get("spawn");
 
-			if (isImmediate) {
-				LocationUtil.tpMarked(player, spawn);
-			} else {
-				LocationUtil.tpTick(player, spawn, plugin);
+			if (spawn != null) {
+				if (isImmediate) {
+					LocationUtil.tpMarked(player, spawn);
+				} else {
+					LocationUtil.tpTick(player, spawn, plugin);
+				}
 			}
 		}
 		ConfigurationSection itemSection = backup.getConfigurationSection("items");
-		loadInvItems(itemSection, player.getInventory(), plugin, isImmediate);
-
-		backupFile.delete();
+		loadInvItems(itemSection, player, plugin, isImmediate, backupFile);
 		return true;
 	}
 
-	private static void loadInvItems(ConfigurationSection itemSection, PlayerInventory inv, JavaPlugin plugin, boolean isImmediate) {
+	private static void loadInvItems(ConfigurationSection itemSection, Player player, JavaPlugin plugin, boolean isImmediate, File backupFile) {
+		PlayerInventory inv = player.getInventory();
 		ItemStack[] backupContents = new ItemStack[inv.getSize()];
 
-		for (String slot : itemSection.getKeys(false)) {
-			backupContents[Integer.valueOf(slot)] = (ItemStack) itemSection.get(slot);
+		if (itemSection != null) {
+			for (String slot : itemSection.getKeys(false)) {
+				backupContents[Integer.parseInt(slot)] = itemSection.getItemStack(slot);
+			}
 		}
 		if (isImmediate) {
 			inv.setContents(backupContents);
+			backupFile.delete();
 			return;
 		}
 		new BukkitRunnable() {
 			@Override
 			public void run() {
-				inv.setContents(backupContents);
+				if (player.isOnline()) {
+					inv.setContents(backupContents);
+					backupFile.delete();
+				}
 			}
 		}.runTask(plugin);
 	}
